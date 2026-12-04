@@ -1,4 +1,4 @@
-PyQt6>=6.5
+PySide6-Essentials>=6.5
 numpy
 nidaqmx
 pyvisa

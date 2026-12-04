@@ -5,11 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "daq-xy-qt-readback"
 dynamic = ["version"]
-description = "PyQt6 XY-pad UI for NI-DAQ AO control with ramping and optional readback."
+description = "PySide6 XY-pad UI for NI-DAQ AO control with ramping and optional readback."
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = [
-    "PyQt6>=6.5",
+    "PySide6-Essentials>=6.5",
     "numpy",
     "nidaqmx",
     "pyvisa",

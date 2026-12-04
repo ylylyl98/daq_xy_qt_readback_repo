@@ -6,10 +6,10 @@ import unittest
 from dataclasses import replace
 from threading import Event
 from unittest import mock
-from PyQt6.QtCore import QEvent, Qt
-from PyQt6.QtGui import QCloseEvent
-from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QTabWidget
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QCloseEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QTabWidget
 from test_anc300_positioner import FakeSerial
 from daq_xy_qt_readback import daq_xy_qt_readback as ui
 from daq_xy_qt_readback.anc300_positioner import ANC300Positioner, PositionerSettings

@@ -1,6 +1,6 @@
 # DAQ XY Qt Readback
 
-PyQt6 desktop UI for controlling NI-DAQ analog outputs (`AO0`/`AO1`) from an XY pad, sliders, and nudge buttons.
+PySide6 desktop UI for controlling NI-DAQ analog outputs (`AO0`/`AO1`) from an XY pad, sliders, and nudge buttons.
 
 - Output transitions are ramped (no instant jumps).
 - Includes `Center (X=5, Y=5)` and `Zero DAQ output` actions.
@@ -17,7 +17,7 @@ PyQt6 desktop UI for controlling NI-DAQ analog outputs (`AO0`/`AO1`) from an XY 
 
 [Download DAQ XY Control 1.3.0 for Windows](https://github.com/ylylyl98/daq_xy_qt_readback_repo/releases/latest/download/DAQ-XY-Control-Setup-1.3.0.exe)
 
-Run the downloaded installer. It includes Python, PyQt, and the application packages;
+Run the downloaded installer. It includes Python, PySide6, and the application packages;
 users do not need to install Python. Vendor hardware drivers, including NI-DAQmx,
 remain separate prerequisites. The [GitHub Releases page](https://github.com/ylylyl98/daq_xy_qt_readback_repo/releases/latest)
 also provides a portable ZIP and SHA-256 checksums.
@@ -242,7 +242,7 @@ on the connected instrument before use.
 ## Troubleshooting
 
 - `No module named daq_xy_qt_readback`: set `PYTHONPATH=src` (manual mode) or use `pip install -e .`.
-- `No module named PyQt6`: run `python -m pip install -r requirements.txt`.
+- `No module named PySide6`: run `python -m pip install -r requirements.txt`.
 - `Real DAQ control is unavailable`: install/import `iv_automation.py` dependencies (`nidaqmx`, `pyvisa`, `numpy`) in the same environment.
 - Window fails to open with DAQ errors: verify device/channel names (`--dev`, `--ao-x`, `--ao-y`) and NI-DAQ availability.
 - If GUI launch works but hardware writes do not: confirm `iv_automation.DaqControl` methods are available in your environment.

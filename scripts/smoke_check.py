@@ -16,7 +16,7 @@ def main() -> int:
 
     import daq_xy_qt_readback
     from daq_xy_qt_readback import __main__ as cli
-    from PyQt6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication
     from daq_xy_qt_readback.coordinate_transform import MappingSettings
     from daq_xy_qt_readback.daq_xy_qt_readback import DaqXYWindow
 

@@ -1,4 +1,4 @@
-"""PyQt6 NI-DAQ XY control with explicit real-space vs hardware mapping."""
+"""PySide6 NI-DAQ XY control with explicit real-space vs hardware mapping."""
 
 from __future__ import annotations
 
@@ -14,9 +14,9 @@ import sys
 import time
 from typing import Any
 
-from PyQt6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, QUrl, pyqtSignal, pyqtSlot
-from PyQt6.QtGui import QColor, QDesktopServices, QFont, QIcon, QKeySequence, QPainter, QPainterPath, QPen, QShortcut
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QKeySequence, QPainter, QPainterPath, QPen, QShortcut
+from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
@@ -577,7 +577,7 @@ class DemoDaqInterface:
 class XyPad(QWidget):
     """Real-space display (CCD motion axes)."""
 
-    clicked = pyqtSignal(float, float)
+    clicked = Signal(float, float)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -768,15 +768,15 @@ class RampConfig:
 
 
 class _PositionerWorker(QObject):
-    connected = pyqtSignal(str)
-    disconnected = pyqtSignal(str)
-    operation_started = pyqtSignal(str)
-    operation_finished = pyqtSignal(str)
-    failed = pyqtSignal(str)
-    disconnect_failed = pyqtSignal(str)
-    shutdown_finished = pyqtSignal()
-    positioner_grounded = pyqtSignal(str)
-    positioner_enabled = pyqtSignal(str)
+    connected = Signal(str)
+    disconnected = Signal(str)
+    operation_started = Signal(str)
+    operation_finished = Signal(str)
+    failed = Signal(str)
+    disconnect_failed = Signal(str)
+    shutdown_finished = Signal()
+    positioner_grounded = Signal(str)
+    positioner_enabled = Signal(str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -802,7 +802,7 @@ class _PositionerWorker(QObject):
         self._positioner.stop_all()
         self._stop_required = False
 
-    @pyqtSlot()
+    @Slot()
     def _advance_motion(self) -> None:
         if not self._motion_active:
             return
@@ -842,7 +842,7 @@ class _PositionerWorker(QObject):
         except Exception as exc:
             self._motion_failed(exc)
 
-    @pyqtSlot(object)
+    @Slot(object)
     def connect_device(self, settings: object) -> None:
         try:
             assert isinstance(settings, PositionerSettings)
@@ -880,7 +880,7 @@ class _PositionerWorker(QObject):
             else:
                 self.failed.emit(str(exc))
 
-    @pyqtSlot()
+    @Slot()
     def disconnect_device(self) -> None:
         self._cancel_motion_timer()
         try:
@@ -891,7 +891,7 @@ class _PositionerWorker(QObject):
         except Exception as exc:
             self.disconnect_failed.emit(str(exc))
 
-    @pyqtSlot(object, str, str, int)
+    @Slot(object, str, str, int)
     def move(self, settings: object, axis: str, direction: str, steps: int) -> None:
         if self._motion_active:
             return
@@ -917,7 +917,7 @@ class _PositionerWorker(QObject):
         except Exception as exc:
             self._motion_failed(exc)
 
-    @pyqtSlot(object, str, str)
+    @Slot(object, str, str)
     def start_continuous(self, settings: object, axis: str, direction: str) -> None:
         if self._motion_active:
             return
@@ -935,7 +935,7 @@ class _PositionerWorker(QObject):
         except Exception as exc:
             self._motion_failed(exc)
 
-    @pyqtSlot()
+    @Slot()
     def stop_all(self) -> None:
         self._cancel_motion_timer()
         try:
@@ -945,7 +945,7 @@ class _PositionerWorker(QObject):
         except Exception as exc:
             self._motion_failed(exc)
 
-    @pyqtSlot()
+    @Slot()
     def ground_all(self) -> None:
         self._cancel_motion_timer()
         try:
@@ -957,7 +957,7 @@ class _PositionerWorker(QObject):
             self._positioner.close()
             self.failed.emit(str(exc))
 
-    @pyqtSlot()
+    @Slot()
     def enable_all(self) -> None:
         if self._motion_active:
             return
@@ -972,7 +972,7 @@ class _PositionerWorker(QObject):
             self._positioner.close()
             self.failed.emit(str(exc))
 
-    @pyqtSlot()
+    @Slot()
     def shutdown(self) -> None:
         self._cancel_motion_timer()
         try:
@@ -992,10 +992,10 @@ class _PositionerWorker(QObject):
 
 
 class _UpdateWorker(QObject):
-    finished = pyqtSignal(object)
-    failed = pyqtSignal(str)
+    finished = Signal(object)
+    failed = Signal(str)
 
-    @pyqtSlot()
+    @Slot()
     def check(self) -> None:
         try:
             self.finished.emit(fetch_latest_release())
@@ -1010,14 +1010,14 @@ class _UpdateWorker(QObject):
 class DaqXYWindow(QMainWindow):
     """Main UI keeping hardware outputs and real-space display separated."""
 
-    _positioner_connect_requested = pyqtSignal(object)
-    _positioner_disconnect_requested = pyqtSignal()
-    _positioner_move_requested = pyqtSignal(object, str, str, int)
-    _positioner_continuous_requested = pyqtSignal(object, str, str)
-    _positioner_stop_requested = pyqtSignal()
-    _positioner_ground_requested = pyqtSignal()
-    _positioner_enable_requested = pyqtSignal()
-    _positioner_shutdown_requested = pyqtSignal()
+    _positioner_connect_requested = Signal(object)
+    _positioner_disconnect_requested = Signal()
+    _positioner_move_requested = Signal(object, str, str, int)
+    _positioner_continuous_requested = Signal(object, str, str)
+    _positioner_stop_requested = Signal()
+    _positioner_ground_requested = Signal()
+    _positioner_enable_requested = Signal()
+    _positioner_shutdown_requested = Signal()
 
     def __init__(
         self,
@@ -1754,7 +1754,7 @@ class DaqXYWindow(QMainWindow):
         self._update_worker = worker
         thread.start()
 
-    @pyqtSlot()
+    @Slot()
     def _on_update_thread_finished(self) -> None:
         thread = self._update_thread
         self._update_thread = None
@@ -1769,7 +1769,7 @@ class DaqXYWindow(QMainWindow):
         except Exception:
             LOGGER.debug("Unable to save update-check preferences.", exc_info=True)
 
-    @pyqtSlot(object)
+    @Slot(object)
     def _on_update_check_finished(self, release: object) -> None:
         manual = self._update_check_manual
         self._record_update_check_attempt()
@@ -1798,7 +1798,7 @@ class DaqXYWindow(QMainWindow):
         self.lbl_update_available.setText(message)
         self.update_banner.show()
 
-    @pyqtSlot(str)
+    @Slot(str)
     def _on_update_check_failed(self, message: str) -> None:
         manual = self._update_check_manual
         self._record_update_check_attempt()
@@ -2680,7 +2680,7 @@ class DaqXYWindow(QMainWindow):
             self._update_positioner_controls("Enabling stepping on all axes…")
             self._positioner_enable_requested.emit()
 
-    @pyqtSlot(str)
+    @Slot(str)
     def _on_positioner_connected(self, version: str) -> None:
         self._positioner_connected = True
         self._positioner_busy = False
@@ -2688,7 +2688,7 @@ class DaqXYWindow(QMainWindow):
         self._positioner_version = version
         self._update_positioner_controls("ANC300 identity verified; enable the positioner before moving.")
 
-    @pyqtSlot(str)
+    @Slot(str)
     def _on_positioner_disconnected(self, reason: str) -> None:
         self._positioner_hold_button = None
         self._positioner_stop_pending = False
@@ -2698,7 +2698,7 @@ class DaqXYWindow(QMainWindow):
         self._positioner_version = ""
         self._update_positioner_controls(reason)
 
-    @pyqtSlot(str)
+    @Slot(str)
     def _on_positioner_disconnect_failed(self, message: str) -> None:
         self._positioner_connected = True
         self._positioner_busy = False
@@ -2706,19 +2706,19 @@ class DaqXYWindow(QMainWindow):
         if os.environ.get("QT_QPA_PLATFORM", "").strip().lower() != "offscreen":
             QMessageBox.warning(self, "ANC300 Positioner", message)
 
-    @pyqtSlot(str)
+    @Slot(str)
     def _on_positioner_operation_started(self, operation: str) -> None:
         self._positioner_busy = True
         self._update_positioner_controls(operation + "…")
 
-    @pyqtSlot(str)
+    @Slot(str)
     def _on_positioner_operation_finished(self, detail: str) -> None:
         self._positioner_hold_button = None
         self._positioner_stop_pending = False
         self._positioner_busy = False
         self._update_positioner_controls(detail)
 
-    @pyqtSlot(str)
+    @Slot(str)
     def _on_positioner_grounded(self, detail: str) -> None:
         self._positioner_hold_button = None
         self._positioner_stop_pending = False
@@ -2726,13 +2726,13 @@ class DaqXYWindow(QMainWindow):
         self._positioner_ready = False
         self._update_positioner_controls(detail)
 
-    @pyqtSlot(str)
+    @Slot(str)
     def _on_positioner_enabled(self, detail: str) -> None:
         self._positioner_busy = False
         self._positioner_ready = True
         self._update_positioner_controls(detail)
 
-    @pyqtSlot(str)
+    @Slot(str)
     def _on_positioner_failed(self, message: str) -> None:
         self._positioner_hold_button = None
         self._positioner_stop_pending = False

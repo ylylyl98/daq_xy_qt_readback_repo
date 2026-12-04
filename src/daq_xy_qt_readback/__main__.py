@@ -13,7 +13,7 @@ from ._version import __version__
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse CLI arguments and launch the UI."""
-    p = argparse.ArgumentParser(description="DAQ XY PyQt6 UI (ramped output).")
+    p = argparse.ArgumentParser(description="DAQ XY PySide6 UI (ramped output).")
     p.add_argument("--version", action="version", version=f"DAQ XY Control {__version__}")
     p.add_argument("--packaged-smoke-test", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--packaged-backend-check", action="store_true", help=argparse.SUPPRESS)
@@ -30,7 +30,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.packaged_smoke_test:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         os.environ.setdefault("DAQ_XY_DISABLE_UPDATE_CHECK", "1")
-        from PyQt6.QtWidgets import QApplication
+        from PySide6.QtWidgets import QApplication
 
         from .coordinate_transform import MappingSettings
         from .daq_xy_qt_readback import DaqXYWindow
