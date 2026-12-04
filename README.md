@@ -38,13 +38,21 @@ git clone https://github.com/ylylyl98/daq_xy_qt_readback_repo.git
 Double-click `Start_DAQ_XY_UI.bat`.
 
 It will:
-1. Create `.venv/` if missing.
-2. Install dependencies from `requirements.txt`.
-3. Launch the app.
+1. Create or refresh a `DAQ XY Control (Source)` shortcut on the Desktop and in the Start menu, using the app icon.
+2. Update the clone: fetch from GitHub and fast-forward `main`.
+3. Create `.venv/` if missing.
+4. Install dependencies when `requirements.txt` or `pyproject.toml` changed since the last install.
+5. Launch the app.
 
-To create a desktop shortcut that uses the same app icon, double-click
-`Create_DAQ_XY_Desktop_Shortcut.bat`.
-Run it again after icon updates to refresh the shortcut target and icon path.
+The update step only ever fast-forwards. It is skipped, and the existing local version starts, when
+there is no network, the branch is not `main`, tracked files have local changes, or `main` has
+unpushed commits.
+
+After the first run you can start the app from the `DAQ XY Control (Source)` shortcut instead of the
+`.bat`; it does the same update-then-launch. To keep it on the taskbar, right-click the running app's
+taskbar icon and choose "Pin to taskbar". Run `Start_DAQ_XY_UI.bat` again if you move the folder.
+
+`Create_DAQ_XY_Desktop_Shortcut.bat` creates the same shortcuts without starting the app.
 
 Optional arguments:
 

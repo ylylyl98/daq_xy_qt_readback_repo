@@ -1,26 +1,14 @@
 @echo off
 setlocal
 
-REM Create a Windows desktop shortcut that uses the bundled DAQ XY icon.
+REM Create the "DAQ XY Control (Source)" shortcuts (Desktop and Start menu) without
+REM starting the app. Start_DAQ_XY_UI.bat does the same on every launch.
 cd /d "%~dp0"
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$repo = (Resolve-Path '.').Path; " ^
-  "$desktop = [Environment]::GetFolderPath('DesktopDirectory'); " ^
-  "$shortcutPath = Join-Path $desktop 'DAQ XY Control.lnk'; " ^
-  "$targetPath = Join-Path $repo 'Start_DAQ_XY_UI.bat'; " ^
-  "$iconPath = Join-Path $repo 'src\daq_xy_qt_readback\assets\daq_xy_control_unique.ico'; " ^
-  "$shell = New-Object -ComObject WScript.Shell; " ^
-  "$shortcut = $shell.CreateShortcut($shortcutPath); " ^
-  "$shortcut.TargetPath = $targetPath; " ^
-  "$shortcut.WorkingDirectory = $repo; " ^
-  "$shortcut.IconLocation = $iconPath + ',0'; " ^
-  "$shortcut.Description = 'Launch DAQ XY Control'; " ^
-  "$shortcut.Save(); " ^
-  "Write-Host ('Created ' + $shortcutPath)"
-
-if errorlevel 1 exit /b %errorlevel%
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\create_source_shortcut.ps1"
+set SHORTCUT_EXIT=%errorlevel%
 
 echo.
 echo Press any key to exit.
 pause >nul
+exit /b %SHORTCUT_EXIT%
