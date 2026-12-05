@@ -49,6 +49,7 @@ from .anc300_positioner import (
     save_positioner_settings,
 )
 from ._version import __version__
+from .remote_server import RemoteControlServer
 from .update_checker import (
     ReleaseInfo,
     UpdatePreferences,
@@ -1018,6 +1019,10 @@ class DaqXYWindow(QMainWindow):
     _positioner_ground_requested = Signal()
     _positioner_enable_requested = Signal()
     _positioner_shutdown_requested = Signal()
+    # Remote-control hooks: emitted when a DAQ move requested through
+    # remote_move_real() is verified at target, or ends without reaching it.
+    remote_target_reached = Signal()
+    remote_move_aborted = Signal(str, str)  # (error code, message)
 
     def __init__(
         self,
@@ -1028,8 +1033,12 @@ class DaqXYWindow(QMainWindow):
         devices: list[str],
         channels_by_device: dict[str, list[str]],
         demo_reason: str | None = None,
+        remote_port: int | None = None,
     ) -> None:
         super().__init__()
+        self._remote_active = False
+        self._remote_issuing = False
+        self._remote_server: RemoteControlServer | None = None
         self._full_window_title = f"NI-DAQ XY Control - Ramped {STEP_PER_MOVE}V @ 100ms"
         self.setWindowTitle(self._full_window_title)
         _apply_window_icon(self)
@@ -1107,6 +1116,10 @@ class DaqXYWindow(QMainWindow):
         self._set_controls_enabled(self._daq_connected)
         self._sync_ui()
         self._apply_demo_mode_if_needed()
+        if remote_port is not None:
+            self._remote_server = RemoteControlServer(self, int(remote_port))
+            self._remote_server.status_changed.connect(self._on_remote_status)
+            self._remote_server.start()
         if self._automatic_update_checks_enabled() and not self._update_preferences.checked_recently():
             QTimer.singleShot(2000, self._start_automatic_update_check)
 
@@ -1642,6 +1655,9 @@ class DaqXYWindow(QMainWindow):
         self.lbl_status.setObjectName("statusDetail")
         self.lbl_status.setWordWrap(True)
         layout.addWidget(self.lbl_status, 1)
+        self.lbl_remote = self._chip("Remote: off", "off")
+        self.lbl_remote.setToolTip("Local command server for other programs (loopback only).")
+        layout.addWidget(self.lbl_remote, 0)
         return bar
 
     def _connect_controls(self) -> None:
@@ -2570,6 +2586,7 @@ class DaqXYWindow(QMainWindow):
             self.btn_daq_connect.setEnabled(True)
 
     def _on_daq_disconnected(self, detail: str = "DAQ disconnected; AO outputs were left unchanged.") -> None:
+        self._remote_abort("failed", "DAQ disconnected.")
         self._ramp_timer.stop()
         self._reset_ramp_tracking()
         self._close_pending = False
@@ -2830,7 +2847,64 @@ class DaqXYWindow(QMainWindow):
         if not self._daq_ground_pending:
             self._daq_ground_state = "READY"
 
+    # ---- Remote control hooks (used by RemoteControlServer) ----
+
+    def _on_remote_status(self, text: str, state: str) -> None:
+        self._set_chip(self.lbl_remote, text, state)
+
+    def _remote_abort(self, code: str, message: str) -> None:
+        if self._remote_active:
+            self._remote_active = False
+            self.remote_move_aborted.emit(code, message)
+
+    def _remote_reached(self) -> None:
+        if self._remote_active:
+            self._remote_active = False
+            self.remote_target_reached.emit()
+
+    def remote_state(self) -> dict[str, Any]:
+        connected = bool(self._daq_connected and self._daq is not None)
+        return {
+            "connected": connected,
+            "output_enabled": bool(self._enabled and connected),
+            "moving": bool(self._ramp_timer.isActive()),
+            "target_real": [float(self._target_rx), float(self._target_ry)] if connected else None,
+            "measured_real": [float(self._rx), float(self._ry)] if connected else None,
+            "readback_uncertain": bool(self._readback_uncertain),
+            "v_min": float(self._vmin),
+            "v_max": float(self._vmax),
+            "unit": "V",
+        }
+
+    def remote_move_real(self, x: float, y: float) -> str | None:
+        """Start a move via the normal target path; return an error code or None."""
+        if not self._daq_connected or self._daq is None:
+            return "not_connected"
+        if not self._enabled:
+            return "output_disabled"
+        if self._daq_ground_pending:
+            return "busy"
+        hx, hy = map_real_to_hw(float(x), float(y), self._mapping)
+        bx, by = map_hw_to_real(hx, hy, self._mapping)
+        if abs(bx - x) > 1e-6 or abs(by - y) > 1e-6:
+            return "out_of_range"
+        self._remote_active = True
+        self._remote_issuing = True
+        try:
+            self._set_target_real(float(x), float(y))
+        finally:
+            self._remote_issuing = False
+        return None
+
+    def remote_stop(self) -> bool:
+        """Stop the ramp where it is (same as the Stop Ramp button)."""
+        if self._daq_ground_pending or not self._ramp_timer.isActive():
+            return False
+        self._stop_scanner_ramp()
+        return True
+
     def _freeze_targets_at_current_output(self) -> None:
+        self._remote_abort("superseded", "The target was changed or the ramp was stopped locally.")
         self._reset_ramp_tracking()
         self._target_vx = self._vx
         self._target_vy = self._vy
@@ -2845,6 +2919,8 @@ class DaqXYWindow(QMainWindow):
     def _set_target_hw(self, vx: float, vy: float) -> None:
         if self._daq_ground_pending:
             return
+        if self._remote_active and not self._remote_issuing:
+            self._remote_abort("superseded", "The target was changed locally.")
         if self._daq_ground_state in {"GROUNDED", "FAULT"}:
             self._daq_ground_state = "READY"
         self._target_vx = clamp_voltage(vx)
@@ -3013,6 +3089,7 @@ class DaqXYWindow(QMainWindow):
             QTimer.singleShot(0, self.close)
 
     def _fail_daq_ramp(self, detail: str) -> None:
+        self._remote_abort("failed", detail)
         self._ramp_timer.stop()
         self._daq_ground_pending = False
         self._daq_ground_state = "FAULT"
@@ -3079,6 +3156,7 @@ class DaqXYWindow(QMainWindow):
 
     def _ramp_step(self) -> None:
         if not self._enabled or not self._daq_connected or self._daq is None or self._ramp_command is None:
+            self._remote_abort("failed", "DAQ output control is no longer active.")
             self._ramp_timer.stop()
             return
         if self._ramp_deadline is not None and time.monotonic() >= self._ramp_deadline:
@@ -3119,6 +3197,7 @@ class DaqXYWindow(QMainWindow):
                 self._ramp_timer.stop()
                 self._daq_detail = "DAQ target reached within ±0.010 V readback tolerance."
                 self._sync_ui()
+                self._remote_reached()
                 return
             if self._ramp_verify_attempts >= ZERO_VERIFY_MAX_ATTEMPTS:
                 self._fail_daq_ramp("DAQ target readback did not settle within tolerance; output control stopped.")
@@ -3157,6 +3236,7 @@ class DaqXYWindow(QMainWindow):
                     )
                     return
         except Exception:
+            self._remote_abort("failed", "DAQ write/read failed; output control stopped.")
             self._ramp_timer.stop()
             self._enabled = False
             self.chk_enable.blockSignals(True)
@@ -3197,6 +3277,9 @@ class DaqXYWindow(QMainWindow):
         ):
             self._ramp_timer.stop()
             self._daq_detail = "DAQ target reached within ±0.010 V readback tolerance."
+            self._sync_ui()
+            self._remote_reached()
+            return
         self._sync_ui()
 
     def _on_rescan_devices(self) -> None:
@@ -3401,7 +3484,9 @@ def _ensure_qt_in_notebook() -> None:
         pass
 
 
-def _auto_window(dev_name: str = "Dev1", ao_x: str = "ao0", ao_y: str = "ao1") -> DaqXYWindow:
+def _auto_window(
+    dev_name: str = "Dev1", ao_x: str = "ao0", ao_y: str = "ao1", remote_port: int | None = None
+) -> DaqXYWindow:
     persisted = _load_persisted_mapping()
     devices, channels_by_device, enum_err = _detect_devices_and_channels()
 
@@ -3437,6 +3522,7 @@ def _auto_window(dev_name: str = "Dev1", ao_x: str = "ao0", ao_y: str = "ao1") -
             devices=devices,
             channels_by_device=channels_by_device,
             demo_reason=reason,
+            remote_port=remote_port,
         )
 
     if not devices:
@@ -3451,6 +3537,7 @@ def _auto_window(dev_name: str = "Dev1", ao_x: str = "ao0", ao_y: str = "ao1") -
             devices=devices,
             channels_by_device=channels_by_device,
             demo_reason=reason,
+            remote_port=remote_port,
         )
 
     try:
@@ -3462,6 +3549,7 @@ def _auto_window(dev_name: str = "Dev1", ao_x: str = "ao0", ao_y: str = "ao1") -
             devices=devices,
             channels_by_device=channels_by_device,
             demo_reason=None,
+            remote_port=remote_port,
         )
     except Exception as exc:
         # Device was detected but connection failed (e.g. USB hot-unplug between
@@ -3477,13 +3565,16 @@ def _auto_window(dev_name: str = "Dev1", ao_x: str = "ao0", ao_y: str = "ao1") -
             devices=devices,
             channels_by_device=channels_by_device,
             demo_reason=reason,
+            remote_port=remote_port,
         )
 
 
-def launch(dev_name: str = "Dev1", ao_x: str = "ao0", ao_y: str = "ao1") -> tuple[QApplication, DaqXYWindow]:
+def launch(
+    dev_name: str = "Dev1", ao_x: str = "ao0", ao_y: str = "ao1", remote_port: int | None = None
+) -> tuple[QApplication, DaqXYWindow]:
     app = _qt_application()
     _ensure_qt_in_notebook()
-    win = _auto_window(dev_name=dev_name, ao_x=ao_x, ao_y=ao_y)
+    win = _auto_window(dev_name=dev_name, ao_x=ao_x, ao_y=ao_y, remote_port=remote_port)
     win.resize(1180, 720)
     win.show()
     _apply_window_icon(win)
@@ -3497,9 +3588,10 @@ def run(
     *,
     return_app_and_window: bool = False,
     block: bool = True,
+    remote_port: int | None = None,
 ) -> tuple[QApplication, DaqXYWindow] | None:
     app = _qt_application()
-    win = _auto_window(dev_name=dev_name, ao_x=ao_x, ao_y=ao_y)
+    win = _auto_window(dev_name=dev_name, ao_x=ao_x, ao_y=ao_y, remote_port=remote_port)
     win.resize(1180, 720)
     win.show()
     _apply_window_icon(win)

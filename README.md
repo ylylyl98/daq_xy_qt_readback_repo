@@ -130,6 +130,23 @@ values are shown as dashes.
   execute the normal close sequence; retention of output voltage after a crash
   depends on the DAQ hardware and driver and must be verified on the instrument.
 
+## Remote control
+
+The app starts a small command server so another local program (for example a spectrometer app doing point-by-point mapping) can move the scanner and be told when it has settled. It listens on `127.0.0.1` only (loopback, never the network), default port `8765`; use `--remote-port <port>` to change it or `--remote-port 0` to disable it. If the port is busy the status bar shows "Remote: port N unavailable" and the app keeps running.
+
+Remote moves use exactly the same path as manual moves (ramp, clamping, readback verification, the "Enable output" gate, fail-closed behaviour); the app remains the only owner of the DAQ. Out-of-range targets are rejected, not clamped.
+
+Protocol: newline-delimited UTF-8 JSON, one object per line. Request `{"id": <any>, "method": "<name>", "params": {...}}`; success reply `{"id": ..., "ok": true, "result": {...}}`; error reply `{"id": ..., "ok": false, "error": {"code": "...", "message": "..."}}`.
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `ping` | none | `{"app", "version", "protocol": 1}` |
+| `get_state` | none | `{"connected", "output_enabled", "moving", "target_real": [x, y] or null, "measured_real": [x, y] or null, "readback_uncertain", "v_min", "v_max", "unit": "V"}` |
+| `move_real` | `{"x": float, "y": float}` (real-space volts) | Replied only once the move has finished and the app's at-target check passed: `{"target_real": [x, y], "measured_real": [x, y]}` |
+| `stop` | none | Cancels the pending `move_real` and stops the ramp where it is: `{"stopped": true or false}` |
+
+Error codes: `bad_request`, `unknown_method`, `not_connected`, `output_disabled`, `out_of_range`, `busy` (another remote `move_real` pending, or the DAQ is grounding), `superseded` (target changed locally while pending), `failed` (ramp aborted or verification failed; the reason is in `message`), `cancelled`.
+
 ## Expected folder structure
 
 ```text

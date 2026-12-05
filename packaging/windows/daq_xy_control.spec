@@ -11,7 +11,7 @@ src_root = repo_root / "src"
 package_root = src_root / "daq_xy_qt_readback"
 generated_version = repo_root / "build" / "generated" / "file_version_info.txt"
 
-hidden_imports = ["iv_automation"]
+hidden_imports = ["iv_automation", "PySide6.QtNetwork"]
 for package in ("nidaqmx", "pyvisa", "serial"):
     hidden_imports.extend(collect_submodules(package))
 
